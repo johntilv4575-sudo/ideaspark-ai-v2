@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ResearchProject } from '@/entities/ResearchProject';
+import { getActiveProject, setActiveProject } from '@/lib/activeProject';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -126,6 +127,8 @@ const QUICK_BUILD_PROMPT = `You are a rapid prototyping assistant. Build a funct
 
 Keep it simple. Ship fast. Iterate later.`;
 
+const draftKey = (projectId, conceptIndex) => `prompt_draft_${projectId}_${conceptIndex}`;
+
 export default function PromptCreator() {
   const [activeTab, setActiveTab] = useState('readme');
   const [projectName, setProjectName] = useState('');
@@ -139,10 +142,18 @@ export default function PromptCreator() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const projectId = params.get("project");
-    const rawIndex = params.get("concept");
-    if (!projectId || rawIndex === null) return;
-    const conceptIndex = parseInt(rawIndex, 10);
+    const projectIdParam = params.get("project");
+    const conceptParam = params.get("concept");
+    const remembered = getActiveProject();
+    const projectId = projectIdParam || remembered?.projectId;
+    if (!projectId) return;
+
+    const conceptIndex =
+      conceptParam !== null && conceptParam !== ""
+        ? parseInt(conceptParam, 10)
+        : remembered?.projectId === projectId && typeof remembered.conceptIndex === "number"
+          ? remembered.conceptIndex
+          : 0;
 
     (async () => {
       const project = await ResearchProject.get(projectId);
@@ -152,13 +163,52 @@ export default function PromptCreator() {
       const conceptContext = buildConceptContext(project, concept);
       const name = concept.concept_name || project.title || "";
       const focus = concept.one_liner || concept.core_solution || "";
-      setProjectName(name);
-      setMainFeature(focus);
-      setCustomContext(conceptContext);
-      setAppliedContext({ projectName: name, mainFeature: focus, customContext: conceptContext });
-      setContext({ projectId, conceptIndex: Number(rawIndex), conceptName: concept.concept_name });
+
+      let draft = null;
+      try {
+        const raw = localStorage.getItem(draftKey(projectId, conceptIndex));
+        draft = raw ? JSON.parse(raw) : null;
+      } catch {
+        draft = null;
+      }
+
+      if (draft) {
+        setProjectName(draft.projectName ?? name);
+        setMainFeature(draft.mainFeature ?? focus);
+        setCustomContext(draft.customContext ?? conceptContext);
+        setAppliedContext(draft.appliedContext ?? null);
+        setArchitectBody(draft.architectBody ?? ARCHITECT_PROMPT);
+        setBuilderBody(draft.builderBody ?? BUILDER_PROMPT);
+      } else {
+        setProjectName(name);
+        setMainFeature(focus);
+        setCustomContext(conceptContext);
+        setAppliedContext({ projectName: name, mainFeature: focus, customContext: conceptContext });
+      }
+
+      setContext({
+        projectId,
+        conceptIndex,
+        conceptName: concept.concept_name,
+        restored: Boolean(draft)
+      });
+      setActiveProject(projectId, conceptIndex);
     })();
   }, []);
+
+  // Keep every edit for this project and concept, so coming back to the page
+  // restores exactly what was there instead of starting blank.
+  useEffect(() => {
+    if (!context?.projectId) return;
+    try {
+      localStorage.setItem(
+        draftKey(context.projectId, context.conceptIndex),
+        JSON.stringify({ projectName, mainFeature, customContext, appliedContext, architectBody, builderBody })
+      );
+    } catch (error) {
+      console.warn("Could not save the prompt draft:", error);
+    }
+  }, [context, projectName, mainFeature, customContext, appliedContext, architectBody, builderBody]);
 
   const copyToClipboard = (text, label) => {
     navigator.clipboard.writeText(text);
@@ -222,7 +272,9 @@ export default function PromptCreator() {
                 {context && (
                     <div className="mb-4 rounded-xl border border-purple-500/40 bg-purple-500/10 p-3 flex flex-wrap items-center justify-between gap-2">
                         <p className="text-xs text-purple-200">
-                            Loaded from <span className="font-semibold text-white">{context.conceptName}</span> — the prompts below already carry its details.
+                            {context.restored ? "Restored your saved prompts for " : "Loaded from "}
+                            <span className="font-semibold text-white">{context.conceptName}</span>
+                            {context.restored ? " — your edits are kept." : " — the prompts below already carry its details."}
                         </p>
                         <Link
                             to={`/ConceptDetails?project=${context.projectId}&concept=${context.conceptIndex}`}

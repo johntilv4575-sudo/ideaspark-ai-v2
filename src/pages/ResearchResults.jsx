@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { ResearchProject } from "@/entities/ResearchProject";
 import { User } from "@/entities/User";
+import { setActiveProject } from "@/lib/activeProject";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link, useNavigate } from "react-router-dom";
@@ -44,6 +45,7 @@ export default function ResearchResults() {
                 setError("Project not found.");
             } else {
                 setProject(projectData);
+                setActiveProject(projectData.id);
                 setUser(userData);
             }
         } catch (err) {

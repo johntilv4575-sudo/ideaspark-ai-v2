@@ -37,6 +37,7 @@ import { downloadTextFile, fileBase } from "@/lib/downloadFile";
 import { INDUSTRIES } from "@/lib/industries";
 import IndustrySuggester from "@/components/ai/IndustrySuggester";
 import { saveMarketBrief } from "@/lib/marketBriefs";
+import { getActiveProject, setActiveProject } from "@/lib/activeProject";
 
 
 
@@ -236,32 +237,9 @@ Be specific and data-driven with real numbers where possible.`;
     const handleResearchThisMarket = async () => {
         if (!marketData) return;
 
-        // Save market trends to matching project(s) by industry
-        try {
-            const projects = await base44.entities.ResearchProject.list();
-            const matchingProjects = projects.filter(p => 
-                p.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                p.industry?.toLowerCase() === searchQuery.toLowerCase().replace(/\s+/g, '_')
-            );
-            
-            const marketTrendsData = {
-                ...marketData,
-                researched_at: new Date().toISOString()
-            };
-
-            for (const project of matchingProjects) {
-                await base44.entities.ResearchProject.update(project.id, {
-                    market_trends: marketTrendsData
-                });
-            }
-
-            if (matchingProjects.length > 0) {
-                toast.success(`Market trends saved to ${matchingProjects.length} matching project(s)!`);
-            }
-        } catch (err) {
-            console.error('Failed to save market trends to project:', err);
-        }
-
+        // Only the brief is saved here. It is attached to a project only when the
+        // user picks one explicitly, so one market's research never lands on
+        // another project's page.
         const brief = savedBriefId
             ? { id: savedBriefId }
             : await saveMarketBrief(marketData, searchQuery);
@@ -349,6 +327,10 @@ Be specific and data-driven with real numbers where possible.`;
             try {
                 const projects = await base44.entities.ResearchProject.list('-created_date', 100);
                 setUserProjects(projects || []);
+                const active = getActiveProject();
+                if (active?.projectId && (projects || []).some(p => p.id === active.projectId)) {
+                    setSelectedProjectId(active.projectId);
+                }
             } catch (err) {
                 console.error('Failed to load projects:', err);
             }
@@ -363,6 +345,7 @@ Be specific and data-driven with real numbers where possible.`;
             await base44.entities.ResearchProject.update(selectedProjectId, {
                 market_trends: { ...marketData, researched_at: new Date().toISOString() }
             });
+            setActiveProject(selectedProjectId);
             const proj = userProjects.find(p => p.id === selectedProjectId);
             toast.success(`Market trends saved to "${proj?.title || 'project'}"!`);
         } catch (err) {

@@ -7,6 +7,7 @@ import { ArrowLeft, Home, Send, Lock, LayoutGrid, ShieldCheck, Wand2 } from "luc
 import DevelopmentBlueprint from "../components/details/DevelopmentBlueprint";
 import { createAppForgeHandoffUrl, canUseHandoff, updatePipelineStatus, getPipelineStatus } from "@/components/utils/handoff";
 import { canPerformAction } from "@/components/utils/pricing";
+import { setActiveProject } from "@/lib/activeProject";
 import { toast } from "sonner";
 import PipelineTracker from "../components/concepts/PipelineTracker";
 import PricingDrawer from "../components/pricing/PricingDrawer";
@@ -45,6 +46,7 @@ export default function ConceptDetails() {
       User.me()
     ]);
     setProject(projectData);
+    setActiveProject(projectId, conceptIndex);
     setUser(userData);
     if (projectData && projectData.generated_concepts?.[conceptIndex]) {
       setConcept(projectData.generated_concepts[conceptIndex]);

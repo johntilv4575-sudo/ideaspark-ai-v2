@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { ResearchProject } from "@/entities/ResearchProject";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +20,8 @@ import ConceptFilters from "../components/concepts/ConceptFilters";
 import CombineConceptsModal from "../components/concepts/CombineConceptsModal";
 import ConceptGroupView from "../components/concepts/ConceptGroupView";
 import ConceptKanbanBoard from "../components/concepts/ConceptKanbanBoard";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { getActiveProject, setActiveProject } from "@/lib/activeProject";
 
 export default function AppConcepts() {
     const [projects, setProjects] = useState([]);
@@ -34,6 +36,8 @@ export default function AppConcepts() {
     const [showCombineModal, setShowCombineModal] = useState(false);
     const [groupBy, setGroupBy] = useState('project'); // NEW: grouping preference
     const [viewMode, setViewMode] = useState('grid'); // 'grid' or 'kanban'
+    const [projectScope, setProjectScope] = useState('all');
+    const projectScopeTouched = useRef(false);
 
     useEffect(() => {
         loadProjects();
@@ -42,12 +46,23 @@ export default function AppConcepts() {
     const loadProjects = async () => {
         setIsLoading(true);
         const data = await ResearchProject.list("-created_date");
-        setProjects(data.filter(p => p.generated_concepts && p.generated_concepts.length > 0));
+        const withConcepts = data.filter(p => p.generated_concepts && p.generated_concepts.length > 0);
+        setProjects(withConcepts);
+        if (!projectScopeTouched.current) {
+            const active = getActiveProject();
+            if (active?.projectId && withConcepts.some(p => p.id === active.projectId)) {
+                setProjectScope(active.projectId);
+            }
+        }
         setIsLoading(false);
     };
 
+    const scopedProjects = projectScope === 'all'
+        ? projects
+        : projects.filter(p => p.id === projectScope);
+
     const getAllConcepts = () => {
-        return projects.flatMap(project =>
+        return scopedProjects.flatMap(project =>
             project.generated_concepts.map(concept => ({
                 ...concept,
                 project_title: project.title,
@@ -137,8 +152,28 @@ export default function AppConcepts() {
                     </div>
 
                     <div className="flex flex-wrap gap-3 items-center justify-between w-full">
-                        <div className="w-fit">
+                        <div className="flex flex-wrap items-center gap-2 w-fit">
                             <ConceptFilters filters={filters} onFilterChange={setFilters} />
+                            <Select
+                                value={projectScope}
+                                onValueChange={(value) => {
+                                    projectScopeTouched.current = true;
+                                    setProjectScope(value);
+                                    if (value !== 'all') setActiveProject(value);
+                                }}
+                            >
+                                <SelectTrigger className="w-[200px] h-9 bg-slate-800 border-slate-700 text-white text-xs">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent className="bg-slate-800 border-slate-700">
+                                    <SelectItem value="all" className="text-white">All projects</SelectItem>
+                                    {projects.map(p => (
+                                        <SelectItem key={p.id} value={p.id} className="text-white">
+                                            {p.title}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         </div>
 
                         <div className="flex items-center gap-2 w-fit">

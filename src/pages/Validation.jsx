@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { ResearchProject } from "@/entities/ResearchProject";
 import { runConceptValidation, CRITERIA, VERDICTS } from "@/lib/validation";
+import { setActiveProject } from "@/lib/activeProject";
 import ValidationPicker from "@/components/validation/ValidationPicker";
 import ValidationReport from "@/components/validation/ValidationReport";
 import ValidationCard from "@/components/validation/ValidationCard";
@@ -43,6 +44,7 @@ export default function Validation() {
     const c = params.get("concept");
     if (p) setProjectId(p);
     if (c !== null && c !== "") setConceptIndex(Number(c));
+    if (p) setActiveProject(p, c !== null && c !== "" ? Number(c) : undefined);
 
     (async () => {
       const [projectList, validationPage] = await Promise.all([

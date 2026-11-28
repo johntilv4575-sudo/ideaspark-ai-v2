@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Route, ArrowRight, ShieldCheck } from "lucide-react";
 import JourneyDiagram from "@/components/journey/JourneyDiagram";
 import JourneyAudit from "@/components/journey/JourneyAudit";
+import JourneyProjectStatus from "@/components/journey/JourneyProjectStatus";
 
 export default function CustomerJourney() {
   return (
@@ -37,6 +38,7 @@ export default function CustomerJourney() {
         </div>
 
         <div className="space-y-6">
+          <JourneyProjectStatus />
           <JourneyDiagram />
           <JourneyAudit />
         </div>
