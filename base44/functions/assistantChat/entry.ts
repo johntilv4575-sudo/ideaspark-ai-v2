@@ -1,7 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
-import { secrets } from 'base44:runtime';
 
-const MODEL = 'claude-sonnet-5';
 const MAX_TURNS = 20;
 const MAX_CHARS = 4000;
 
@@ -59,45 +57,27 @@ export default async function (req) {
 
     if (!messages.length) return Response.json({ error: 'A message is required' }, { status: 400 });
 
-    const apiKey = secrets.get('ANTHROPIC_API_KEY');
-    if (!apiKey) return Response.json({ error: 'Add your model key in Secrets to switch the assistant on.' }, { status: 400 });
-
     const [projectPage, docPage] = await Promise.all([
       base44.entities.ResearchProject.filter({}, { sort: '-updated_date', limit: 10 }),
       base44.entities.VaultDocument.filter({}, { sort: '-created_date', limit: 10 })
     ]);
 
-    const system = [
+    const transcript = messages
+      .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`)
+      .join('\n\n');
+
+    const prompt = [
       INSTRUCTIONS,
-      `\nTheir saved research projects:\n${summariseProjects(projectPage?.items || [])}`,
-      `\nTheir vault documents:\n${summariseDocs(docPage?.items || [])}`,
-      body.screenContext ? `\nScreen context for this message:\n${String(body.screenContext).slice(0, 6000)}` : ''
-    ].join('\n');
+      `Their saved research projects:\n${summariseProjects(projectPage?.items || [])}`,
+      `Their vault documents:\n${summariseDocs(docPage?.items || [])}`,
+      body.screenContext ? `Screen context for this message:\n${String(body.screenContext).slice(0, 6000)}` : '',
+      `Conversation so far:\n${transcript}`,
+      'Reply as the assistant to the last user message. Plain text or light markdown only.'
+    ].filter(Boolean).join('\n\n');
 
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01'
-      },
-      body: JSON.stringify({ model: MODEL, max_tokens: 1200, system, messages }),
-      signal: AbortSignal.timeout(60000)
-    });
+    const reply = await base44.integrations.Core.InvokeLLM({ prompt });
 
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const detail = data?.error?.message || `The model call failed (${res.status}).`;
-      return Response.json({ error: detail }, { status: 502 });
-    }
-
-    const reply = (data.content || [])
-      .filter((part) => part.type === 'text')
-      .map((part) => part.text)
-      .join('\n')
-      .trim();
-
-    return Response.json({ reply: reply || 'I could not put an answer together. Try asking again.' });
+    return Response.json({ reply: String(reply || '').trim() || 'I could not put an answer together. Try asking again.' });
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });
   }
