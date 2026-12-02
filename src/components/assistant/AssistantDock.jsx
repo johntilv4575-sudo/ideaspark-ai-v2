@@ -4,11 +4,11 @@ import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useLocation } from "react-router-dom";
-import { CONTEXT_MARKER, buildScreenContext } from "@/lib/pageContext";
+import { buildScreenContext } from "@/lib/pageContext";
+import { buildAssistantPrompt } from "@/lib/assistantPrompt";
 import { Bot, Send, X, Loader2, Sparkles, Plus, Eye } from "lucide-react";
 
-const AGENT_NAME = "idea_spark_assistant";
-const STORAGE_KEY = "spark_assistant_conversation_id";
+const STORAGE_KEY = "spark_assistant_messages";
 
 const STARTERS = [
   "What can I do on this screen?",
@@ -21,93 +21,74 @@ const STARTERS = [
 export default function AssistantDock({ pageName }) {
   const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
-  const [conversation, setConversation] = useState(null);
-  const [messages, setMessages] = useState([]);
+  const [messages, setMessages] = useState(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
   const [input, setInput] = useState("");
-  const [isStarting, setIsStarting] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+  const [error, setError] = useState("");
   const bottomRef = useRef(null);
 
-  const conversationId = conversation?.id;
-
-  const startConversation = async () => {
-    const created = await base44.agents.createConversation({
-      agent_name: AGENT_NAME,
-      metadata: { name: "Idea Spark Assistant", description: "In-app assistant conversation" }
-    });
-    if (created?.id) localStorage.setItem(STORAGE_KEY, created.id);
-    setConversation(created);
-    setMessages(created?.messages || []);
-    return created;
-  };
-
   useEffect(() => {
-    if (!isOpen || conversation) return;
-    let cancelled = false;
-    (async () => {
-      setIsStarting(true);
-      try {
-        const savedId = localStorage.getItem(STORAGE_KEY);
-        if (savedId) {
-          try {
-            const existing = await base44.agents.getConversation(savedId);
-            if (!cancelled && existing?.id) {
-              setConversation(existing);
-              setMessages(existing.messages || []);
-              return;
-            }
-          } catch (e) {
-            localStorage.removeItem(STORAGE_KEY);
-          }
-        }
-        if (!cancelled) await startConversation();
-      } finally {
-        if (!cancelled) setIsStarting(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [isOpen, conversation]);
-
-  useEffect(() => {
-    if (!conversationId) return;
-    const unsubscribe = base44.agents.subscribeToConversation(conversationId, (data) => {
-      setMessages(data.messages || []);
-    });
-    return () => unsubscribe();
-  }, [conversationId]);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-40)));
+    } catch {
+      // Storage unavailable — the chat still works for this session.
+    }
+  }, [messages]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, isOpen]);
+  }, [messages, isOpen, isSending]);
 
   const send = async (text) => {
     const content = text.trim();
-    if (!content) return;
-    let conv = conversation;
+    if (!content || isSending) return;
+
+    const history = messages;
     setInput("");
-    if (!conv) {
-      setInput("");
-      conv = await startConversation();
+    setError("");
+    setMessages((prev) => [...prev, { role: "user", content }]);
+    setIsSending(true);
+
+    try {
+      const reply = await base44.integrations.Core.InvokeLLM({
+        prompt: buildAssistantPrompt({
+          history,
+          question: content,
+          screenContext: buildScreenContext({
+            pageName,
+            pathname: location.pathname,
+            search: location.search
+          })
+        })
+      });
+      setMessages((prev) => [...prev, { role: "assistant", content: String(reply || "").trim() }]);
+    } catch (e) {
+      setError("The assistant could not answer just now. Please try again.");
+    } finally {
+      setIsSending(false);
     }
-    const screenContext = buildScreenContext({
-      pageName,
-      pathname: location.pathname,
-      search: location.search
-    });
-    const outgoing = `${content}${CONTEXT_MARKER}${screenContext}`;
-    setMessages((prev) => [...prev, { role: "user", content: outgoing }]);
-    await base44.agents.addMessage(conv, { role: "user", content: outgoing });
   };
 
-  const reset = async () => {
-    localStorage.removeItem(STORAGE_KEY);
-    setConversation(null);
+  const reset = () => {
     setMessages([]);
-    await startConversation();
+    setInput("");
+    setError("");
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Nothing to clear.
+    }
   };
 
-  const isBusy = isStarting || (messages.length > 0 && messages[messages.length - 1]?.role === "user");
+  const isBusy = isSending;
 
   return (
     <>
@@ -190,9 +171,7 @@ export default function AssistantDock({ pageName }) {
                     }
                   >
                     {isUser ? (
-                      <p className="whitespace-pre-wrap">
-                        {String(message.content || "").split(CONTEXT_MARKER)[0]}
-                      </p>
+                      <p className="whitespace-pre-wrap">{message.content}</p>
                     ) : (
                       <div className="prose prose-sm prose-invert max-w-none prose-p:my-1 prose-ul:my-1 prose-li:my-0">
                         <ReactMarkdown>{message.content || ""}</ReactMarkdown>
@@ -217,6 +196,7 @@ export default function AssistantDock({ pageName }) {
               <Eye className="w-3 h-3 flex-shrink-0" />
               <span className="truncate">Reading this screen automatically{pageName ? ` — ${pageName}` : ""}</span>
             </p>
+            {error && <p className="mb-2 text-[11px] text-red-400">{error}</p>}
             <div className="flex items-end gap-2">
               <Textarea
                 value={input}
@@ -233,7 +213,7 @@ export default function AssistantDock({ pageName }) {
               />
               <Button
                 onClick={() => send(input)}
-                disabled={!input.trim() || isStarting}
+                disabled={!input.trim() || isSending}
                 className="gradient-button h-11 w-11 p-0 flex-shrink-0"
                 aria-label="Send message"
               >
