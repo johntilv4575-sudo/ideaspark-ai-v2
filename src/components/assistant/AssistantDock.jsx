@@ -71,7 +71,8 @@ export default function AssistantDock({ pageName }) {
       });
       setMessages((prev) => [...prev, { role: "assistant", content: String(reply || "").trim() }]);
     } catch (e) {
-      setError("The assistant could not answer just now. Please try again.");
+      // Show the real reason — a generic message hides a service problem.
+      setError(e?.message || "The assistant could not answer just now. Please try again.");
     } finally {
       setIsSending(false);
     }
