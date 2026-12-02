@@ -7,23 +7,42 @@ async function createRecords(apiKey, baseId, tableName, records) {
   const batchSize = 10;
 
   for (let i = 0; i < records.length; i += batchSize) {
-    const batch = records.slice(i, i + batchSize).map(r => ({ fields: r }));
-    const response = await fetch(`${AIRTABLE_API}/${baseId}/${encodeURIComponent(tableName)}`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ records: batch })
-    });
+    const batch = records.slice(i, i + batchSize).map(r => ({ ...r }));
+    let dropped = 0;
 
-    if (!response.ok) {
-      const err = await response.json();
-      throw new Error(`Airtable error on "${tableName}": ${err.error?.message || JSON.stringify(err)}`);
+    // Retry without any field this base doesn't have, instead of losing the
+    // whole table over one missing column.
+    while (true) {
+      const response = await fetch(`${AIRTABLE_API}/${baseId}/${encodeURIComponent(tableName)}`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${apiKey}`,
+          'Content-Type': 'application/json'
+        },
+        // typecast lets Airtable create missing select options and resolve
+        // linked-record values by name.
+        body: JSON.stringify({ records: batch.map(r => ({ fields: r })), typecast: true })
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        createdIds.push(...data.records.map(r => r.id));
+        break;
+      }
+
+      const err = await response.json().catch(() => ({}));
+      const message = err.error?.message || JSON.stringify(err);
+      const unknownField = message.match(/Unknown field name: "([^"]+)"/);
+
+      if (unknownField && dropped < 5) {
+        const field = unknownField[1];
+        batch.forEach(r => { delete r[field]; });
+        dropped += 1;
+        continue;
+      }
+
+      throw new Error(`Airtable error on "${tableName}": ${message}`);
     }
-
-    const data = await response.json();
-    createdIds.push(...data.records.map(r => r.id));
   }
 
   return createdIds;
