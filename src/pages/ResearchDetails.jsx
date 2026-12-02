@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ResearchProject } from "@/entities/ResearchProject";
+import AirtableSyncButton from "@/components/airtable/AirtableSyncButton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -220,7 +221,8 @@ export default function ResearchDetails() {
                             </div>
                         </div>
 
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
+                            <AirtableSyncButton projectId={project.id} />
                             <Button
                 variant="outline"
                 onClick={handleExport}
