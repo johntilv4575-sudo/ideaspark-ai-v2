@@ -1,14 +1,14 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useLocation } from "react-router-dom";
 import { buildScreenContext } from "@/lib/pageContext";
-import { buildAssistantPrompt } from "@/lib/assistantPrompt";
 import { Bot, Send, X, Loader2, Sparkles, Plus, Eye } from "lucide-react";
 
-const STORAGE_KEY = "spark_assistant_messages";
+const CONVERSATION_KEY = "spark_assistant_conversation_id";
+const AGENT_NAME = "idea_spark_assistant";
 
 const STARTERS = [
   "What can I do on this screen?",
@@ -21,75 +21,163 @@ const STARTERS = [
 export default function AssistantDock({ pageName }) {
   const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
-  const [messages, setMessages] = useState(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
-  const [input, setInput] = useState("");
+  const [conversation, setConversation] = useState(null);
+  const [isConnecting, setIsConnecting] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState("");
-  const bottomRef = useRef(null);
+  const [input, setInput] = useState("");
 
-  useEffect(() => {
+  const bottomRef = useRef(null);
+  const unsubscribeRef = useRef(null);
+  const conversationRef = useRef(null);
+  const resumedRef = useRef(false);
+
+  const messages = conversation?.messages || [];
+
+  const attach = useCallback((conv) => {
+    conversationRef.current = conv;
+    setConversation(conv);
+    if (unsubscribeRef.current) unsubscribeRef.current();
+    unsubscribeRef.current = base44.agents.subscribeToConversation(conv.id, (updated) => {
+      conversationRef.current = updated;
+      setConversation(updated);
+    });
+  }, []);
+
+  const startConversation = useCallback(async () => {
+    setIsConnecting(true);
+    setError("");
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-40)));
-    } catch {
-      // Storage unavailable — the chat still works for this session.
+      const conv = await base44.agents.createConversation({
+        agent_name: AGENT_NAME,
+        metadata: { name: "Idea Spark assistant" }
+      });
+      try {
+        localStorage.setItem(CONVERSATION_KEY, conv.id);
+      } catch {
+        // Storage unavailable — the conversation still works for this session.
+      }
+      attach(conv);
+      return conv;
+    } catch (e) {
+      setError(e?.message || "The assistant is unavailable right now.");
+      return null;
+    } finally {
+      setIsConnecting(false);
     }
-  }, [messages]);
+  }, [attach]);
+
+  // Reopen the user's existing conversation the first time the dock opens.
+  useEffect(() => {
+    if (!isOpen || resumedRef.current) return;
+    resumedRef.current = true;
+
+    const resume = async () => {
+      let storedId = null;
+      try {
+        storedId = localStorage.getItem(CONVERSATION_KEY);
+      } catch {
+        storedId = null;
+      }
+
+      if (!storedId) {
+        await startConversation();
+        return;
+      }
+
+      setIsConnecting(true);
+      try {
+        const conv = await base44.agents.getConversation(storedId);
+        attach(conv);
+      } catch {
+        try {
+          localStorage.removeItem(CONVERSATION_KEY);
+        } catch {
+          // Nothing to clear.
+        }
+        await startConversation();
+      } finally {
+        setIsConnecting(false);
+      }
+    };
+
+    resume();
+  }, [isOpen, attach, startConversation]);
+
+  useEffect(() => () => {
+    if (unsubscribeRef.current) unsubscribeRef.current();
+  }, []);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isOpen, isSending]);
 
+  // Clear the typing indicator once the agent's reply lands.
+  useEffect(() => {
+    if (!isSending) return;
+    const last = messages[messages.length - 1];
+    if (last && last.role === "assistant" && String(last.content || "").trim()) {
+      setIsSending(false);
+    }
+  }, [messages, isSending]);
+
+  // Never leave the user staring at a spinner if no reply ever arrives.
+  useEffect(() => {
+    if (!isSending) return;
+    const timer = setTimeout(() => {
+      setIsSending(false);
+      setError("The assistant did not reply. Please try again.");
+    }, 90000);
+    return () => clearTimeout(timer);
+  }, [isSending]);
+
   const send = async (text) => {
     const content = text.trim();
-    if (!content || isSending) return;
+    if (!content || isSending || isConnecting) return;
 
-    const history = messages;
+    const active = conversationRef.current;
+    if (!active) {
+      setError("The conversation is not ready yet. Close and reopen the assistant.");
+      return;
+    }
+
     setInput("");
     setError("");
-    setMessages((prev) => [...prev, { role: "user", content }]);
     setIsSending(true);
 
     try {
-      const reply = await base44.integrations.Core.InvokeLLM({
-        prompt: buildAssistantPrompt({
-          history,
-          question: content,
-          screenContext: buildScreenContext({
-            pageName,
-            pathname: location.pathname,
-            search: location.search
-          })
-        })
+      const screenContext = buildScreenContext({
+        pageName,
+        pathname: location.pathname,
+        search: location.search
       });
-      setMessages((prev) => [...prev, { role: "assistant", content: String(reply || "").trim() }]);
+      await base44.agents.addMessage(active, {
+        role: "user",
+        content: screenContext ? `${content}\n\n${screenContext}` : content
+      });
     } catch (e) {
-      // Show the real reason — a generic message hides a service problem.
       setError(e?.message || "The assistant could not answer just now. Please try again.");
-    } finally {
       setIsSending(false);
     }
   };
 
-  const reset = () => {
-    setMessages([]);
-    setInput("");
+  const startNew = async () => {
+    if (unsubscribeRef.current) {
+      unsubscribeRef.current();
+      unsubscribeRef.current = null;
+    }
+    conversationRef.current = null;
+    setConversation(null);
     setError("");
+    setIsSending(false);
+    setInput("");
     try {
-      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(CONVERSATION_KEY);
     } catch {
       // Nothing to clear.
     }
+    await startConversation();
   };
-
-  const isBusy = isSending;
 
   return (
     <>
@@ -121,7 +209,7 @@ export default function AssistantDock({ pageName }) {
               <Button
                 variant="ghost"
                 size="icon"
-                onClick={reset}
+                onClick={startNew}
                 className="text-slate-400 hover:text-white hover:bg-slate-800"
                 aria-label="Start a new conversation"
               >
@@ -162,8 +250,10 @@ export default function AssistantDock({ pageName }) {
 
             {messages.map((message, idx) => {
               const isUser = message.role === "user";
+              const text = typeof message.content === "string" ? message.content : "";
+              if (!text.trim()) return null;
               return (
-                <div key={idx} className={isUser ? "flex justify-end" : "flex justify-start"}>
+                <div key={message.id || idx} className={isUser ? "flex justify-end" : "flex justify-start"}>
                   <div
                     className={
                       isUser
@@ -172,10 +262,10 @@ export default function AssistantDock({ pageName }) {
                     }
                   >
                     {isUser ? (
-                      <p className="whitespace-pre-wrap">{message.content}</p>
+                      <p className="whitespace-pre-wrap">{text}</p>
                     ) : (
                       <div className="prose prose-sm prose-invert max-w-none prose-p:my-1 prose-ul:my-1 prose-li:my-0">
-                        <ReactMarkdown>{message.content || ""}</ReactMarkdown>
+                        <ReactMarkdown>{text}</ReactMarkdown>
                       </div>
                     )}
                   </div>
@@ -183,10 +273,10 @@ export default function AssistantDock({ pageName }) {
               );
             })}
 
-            {isBusy && (
+            {(isSending || isConnecting) && (
               <div className="flex items-center gap-2 text-xs text-slate-400">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                Thinking...
+                {isConnecting ? "Opening your conversation..." : "Thinking..."}
               </div>
             )}
             <div ref={bottomRef} />
@@ -214,7 +304,7 @@ export default function AssistantDock({ pageName }) {
               />
               <Button
                 onClick={() => send(input)}
-                disabled={!input.trim() || isSending}
+                disabled={!input.trim() || isSending || isConnecting}
                 className="gradient-button h-11 w-11 p-0 flex-shrink-0"
                 aria-label="Send message"
               >
