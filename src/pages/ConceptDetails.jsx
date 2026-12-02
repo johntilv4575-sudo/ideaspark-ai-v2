@@ -105,10 +105,22 @@ export default function ConceptDetails() {
       <div className="min-h-screen flex items-center justify-center bg-slate-900">
         <div className="text-center">
           <h2 className="text-2xl font-bold text-white mb-4">Concept Not Found</h2>
-          <Button onClick={() => navigate(createPageUrl("Dashboard"))} className="bg-blue-600 hover:bg-blue-700">
-            <Home className="w-4 h-4 mr-2" />
-            Back to Dashboard
-          </Button>
+          <p className="text-slate-400 text-sm mb-6 max-w-sm mx-auto">
+            This page needs a project and concept number in its link. Open it from App Concepts to see a blueprint.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <Button onClick={() => navigate(createPageUrl("AppConcepts"))} className="bg-blue-600 hover:bg-blue-700">
+              <LayoutGrid className="w-4 h-4 mr-2" />
+              Browse Concepts
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => navigate(createPageUrl("Dashboard"))}
+              className="border-slate-600 bg-slate-800 text-white hover:bg-slate-700">
+              <Home className="w-4 h-4 mr-2" />
+              Back to Dashboard
+            </Button>
+          </div>
         </div>
       </div>
     );

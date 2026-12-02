@@ -34,9 +34,10 @@ export default function AirtableSyncButton({ projectId, variant = "outline", siz
     const data = res.data;
 
     if (data?.totalRecordsSynced > 0) {
+      const warning = data.warnings?.[0] ? ` — ${data.warnings[0]}` : '';
       setResult({
         success: true,
-        message: `Synced ${data.totalRecordsSynced} records${data.errors?.length ? ` (${data.errors.length} table errors)` : ''}`
+        message: `Synced ${data.totalRecordsSynced} records${data.errors?.length ? ` (${data.errors.length} table errors)` : ''}${warning}`
       });
       base44.analytics.track({ eventName: "airtable_synced", properties: { records: data.totalRecordsSynced } });
     } else {

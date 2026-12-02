@@ -2,9 +2,11 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
 
 const AIRTABLE_API = 'https://api.airtable.com/v0';
 
-async function createRecords(apiKey, baseId, tableName, records) {
+async function createRecords(apiKey, baseId, tableName, records, opts = {}) {
   const createdIds = [];
   const batchSize = 10;
+  const typecast = opts.typecast !== false;
+  const warnings = opts.warnings;
 
   for (let i = 0; i < records.length; i += batchSize) {
     const batch = records.slice(i, i + batchSize).map(r => ({ ...r }));
@@ -19,9 +21,9 @@ async function createRecords(apiKey, baseId, tableName, records) {
           'Authorization': `Bearer ${apiKey}`,
           'Content-Type': 'application/json'
         },
-        // typecast lets Airtable create missing select options and resolve
-        // linked-record values by name.
-        body: JSON.stringify({ records: batch.map(r => ({ fields: r })), typecast: true })
+        // typecast resolves linked-record values by name; select options are
+        // only ever created for tables that explicitly allow it.
+        body: JSON.stringify({ records: batch.map(r => ({ fields: r })), typecast })
       });
 
       if (response.ok) {
@@ -38,6 +40,14 @@ async function createRecords(apiKey, baseId, tableName, records) {
         const field = unknownField[1];
         batch.forEach(r => { delete r[field]; });
         dropped += 1;
+        continue;
+      }
+
+      // Never let Airtable invent a category. Skip the value and flag it.
+      if (!typecast && /select option/i.test(message) && batch.some(r => 'Industry' in r)) {
+        const values = [...new Set(batch.map(r => r.Industry).filter(Boolean))];
+        batch.forEach(r => { delete r.Industry; });
+        warnings?.push(`Industry not in your Airtable options, left blank for confirmation: ${values.join(', ')}`);
         continue;
       }
 
@@ -81,7 +91,7 @@ Deno.serve(async (req) => {
     }
 
     const syncDate = new Date().toISOString().split('T')[0];
-    const results = { synced: {}, errors: [] };
+    const results = { synced: {}, errors: [], warnings: [] };
 
     // 1. Sync Research Project
     if (tables.researchProjects) {
@@ -98,7 +108,7 @@ Deno.serve(async (req) => {
           "Source": "Idea Spark",
           "Synced Date": syncDate
         };
-        const ids = await createRecords(apiKey, baseId, tables.researchProjects, [record]);
+        const ids = await createRecords(apiKey, baseId, tables.researchProjects, [record], { typecast: false, warnings: results.warnings });
         results.synced.researchProjects = { count: ids.length, ids };
       } catch (e) {
         results.errors.push({ table: 'Research Projects', error: e.message });
@@ -166,20 +176,38 @@ Deno.serve(async (req) => {
     }
 
     // 5. Sync Competitor Insights
-    if (tables.competitorInsights && project.competitor_insights?.length > 0) {
+    // Competitor insights are an embedded array on the project, not a table:
+    // flatten them into one row per competitor, tagged with the parent project.
+    const competitorsRead = project.competitor_insights?.length || 0;
+    if (tables.competitorInsights && competitorsRead > 0) {
       try {
         const records = project.competitor_insights.map(ci => ({
           "App Name": ci.app_name || '',
+          "Project ID": project.id,
+          "Project Title": project.title || '',
           "Successful Features": (ci.successful_features || []).join('\n'),
           "User Praise": (ci.user_praise || []).join('\n'),
           "Improvement Opportunities": (ci.improvement_opportunities || []).join('\n'),
           "Synced Date": syncDate
         }));
         const ids = await createRecords(apiKey, baseId, tables.competitorInsights, records);
-        results.synced.competitorInsights = { count: ids.length, ids };
+        results.synced.competitorInsights = {
+          project: project.title || '',
+          read: competitorsRead,
+          count: ids.length,
+          ids
+        };
       } catch (e) {
-        results.errors.push({ table: 'Competitor Insights', error: e.message });
+        results.errors.push({
+          table: 'Competitor Insights',
+          project: project.title || '',
+          read: competitorsRead,
+          written: 0,
+          error: e.message
+        });
       }
+    } else if (tables.competitorInsights) {
+      results.synced.competitorInsights = { project: project.title || '', read: 0, count: 0, ids: [] };
     }
 
     // 6. Sync Prompts
