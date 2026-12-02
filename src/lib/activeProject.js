@@ -3,14 +3,17 @@
 
 const STORAGE_KEY = "idea_spark_active_project";
 
+// The one project the app is calibrated to. Used until the user picks another.
+export const DEFAULT_PROJECT_ID = "6b101c12091fb437a088ca30";
+
 export function getActiveProject() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
+    if (!raw) return { projectId: DEFAULT_PROJECT_ID, conceptIndex: null };
     const parsed = JSON.parse(raw);
-    return parsed?.projectId ? parsed : null;
+    return parsed?.projectId ? parsed : { projectId: DEFAULT_PROJECT_ID, conceptIndex: null };
   } catch {
-    return null;
+    return { projectId: DEFAULT_PROJECT_ID, conceptIndex: null };
   }
 }
 

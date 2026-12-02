@@ -10,6 +10,7 @@ import { Download, FileText, Code, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { jsPDF } from "jspdf";
 import { base44 } from "@/api/base44Client";
+import { exportProjectJson } from "@/lib/projectJsonExport";
 
 function sanitizeFilename(name) {
   return (name || 'project').replace(/[^a-z0-9]/gi, '_');
@@ -277,39 +278,9 @@ export default function ProjectExportMenu({ project }) {
   };
 
   const handleJSONExport = () => {
-    const concepts = (project.generated_concepts || []).map(c => ({
-      ...c,
-      blueprint: generateBlueprintText(c, industry),
-      architect_prompt: generateArchitectPrompt(c, industry),
-      builder_prompt: generateBuilderPrompt(c, industry),
-    }));
-
-    const exportData = {
-      project: {
-        title: project.title,
-        industry: project.industry,
-        description: project.description,
-        status: project.status,
-        created_date: project.created_date,
-        research_parameters: project.research_parameters,
-      },
-      pain_points: project.pain_points || [],
-      generated_concepts: concepts,
-      generated_personas: project.generated_personas || [],
-      competitor_insights: project.competitor_insights || [],
-      exported_at: new Date().toISOString()
-    };
-
-    const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${filename}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    toast.success("JSON exported successfully!");
+    // Every field of the project record, not a hand-picked subset.
+    exportProjectJson(project);
+    toast.success("Project exported as JSON");
     base44.analytics.track({ eventName: "data_exported", properties: { format: "json" } });
   };
 

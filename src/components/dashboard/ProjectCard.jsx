@@ -14,8 +14,10 @@ import {
     ArrowRight,
     Target,
     Lightbulb,
-    Trash2
+    Trash2,
+    Download
 } from "lucide-react";
+import { exportProjectJson } from "@/lib/projectJsonExport";
 import { format } from "date-fns";
 import {
     AlertDialog,
@@ -92,6 +94,21 @@ export default function ProjectCard({ project, onDelete }) {
                                 {project.description || `Research project analyzing the ${project.industry} industry for app opportunities`}
                             </p>
                         </div>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            title="Export project (JSON)"
+                            onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                exportProjectJson(project);
+                                toast.success("Project exported as JSON");
+                            }}
+                            className="text-slate-400 hover:text-emerald-400 hover:bg-emerald-500/10 flex-shrink-0 h-8 w-8 sm:h-10 sm:w-10"
+                        >
+                            <Download className="w-3 h-3 sm:w-4 sm:h-4" />
+                        </Button>
                         <Button
                             type="button"
                             variant="ghost"

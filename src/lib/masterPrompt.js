@@ -32,6 +32,18 @@ const briefSchema = {
         },
         required: ["issue", "frequency", "severity", "source_examples"]
       }
+    },
+    checklist: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          field: { type: "string" },
+          status: { type: "string" },
+          source: { type: "string" }
+        },
+        required: ["field", "status", "source"]
+      }
     }
   },
   required: [
@@ -42,7 +54,8 @@ const briefSchema = {
     "geographic_focus",
     "keywords",
     "competitor_apps",
-    "pain_points"
+    "pain_points",
+    "checklist"
   ]
 };
 
@@ -264,6 +277,12 @@ Return:
 - keywords: 5-8 search terms a researcher would use for this market
 - competitor_apps: up to 5 named products or companies that already serve this market
 - pain_points: the 10 most common real frustrations in this market, each with an estimated frequency (1-100), a severity, and 1-2 example quotes or sources. Use real market evidence where you can find it; never invent statistics.
+- checklist: one entry for every field above — the field name, its status ("set" or "not set"), and the source used ("founder brief", "web research", or "none — not stated").
+
+Rules that override everything else:
+- For every field, write the real researched value, or exactly "NOT SET — <one-line reason>". Never leave a field blank.
+- Never invent a value to look complete. An explicit NOT SET with a reason is always better than a guess.
+- Never create a new industry category. If nothing in the list fits, use "other" and say why in the checklist.
 
 The brief is the primary source of intent — research the market it points at, not the words it happens to use.`,
     add_context_from_internet: true,
@@ -292,7 +311,9 @@ ${painPointSummary}
 
 Tasks:
 1. Return the top 5 DIRECT competitors in this exact market (not generic tools). For each: successful features, what users praise in real reviews, and the gaps or weaknesses to exploit.
-2. Return 3 personas built from the pain points above: realistic people who experience them, with goals, frustrations, tech savviness, devices, a quote in their own voice, and typical behaviour.`,
+2. Return 3 personas built from the pain points above: realistic people who experience them, with goals, frustrations, tech savviness, devices, a quote in their own voice, and typical behaviour.
+
+Every field: the real value, or exactly "NOT SET — <one-line reason>". Never invent a value to look complete.`,
     add_context_from_internet: true,
     response_json_schema: competitorsSchema
   });
@@ -332,7 +353,9 @@ ${competitorWeaknesses.map((w, i) => `${i + 1}. ${w}`).join("\n")}
 - "proposed_solution_sources" must cite the exact research findings that inspired it.
 - Prefer concrete, practical solutions over startup language.
 
-Generate exactly 5 concepts with every field: name, one-liner, target user, core solution, target pain points, sources, 5-7 key features, differentiation, advantage, MVP scope, risks, 3 validation tests, complexity, market potential.`,
+Generate exactly 5 concepts with every field: name, one-liner, target user, core solution, target pain points, sources, 5-7 key features, differentiation, advantage, MVP scope, risks, 3 validation tests, complexity, market potential.
+
+Every field: the real value, or exactly "NOT SET — <one-line reason>". Never invent a value to look complete.`,
     response_json_schema: conceptsSchema
   });
   onStep("concepts", "done");
@@ -349,13 +372,15 @@ Geographic focus: ${brief.geographic_focus}
 
 Cover market size (current and projected with year and CAGR, mark confidence honestly), consumer priorities and spending trends, technology trends and expected features, competitive saturation with top players and pricing, feature gaps, high and moderate priority opportunities, critical and moderate risks with mitigations, and strategic recommendations (target market, differentiators, monetization, tech stack, go-to-market).
 
-Use real, current information where available. If a figure is uncertain, say so in the text rather than inventing a precise number.`,
+Use real, current information where available. If a figure is uncertain, say so in the text rather than inventing a precise number.
+
+Every field: the real value, or exactly "NOT SET — <one-line reason>". Never invent a value to look complete.`,
     add_context_from_internet: true,
     response_json_schema: marketSchema
   });
   onStep("market", "done");
 
-  return {
+  const project = {
     title: brief.title,
     industry: brief.industry_id || "other",
     description: brief.description,
@@ -376,4 +401,7 @@ Use real, current information where available. If a figure is uncertain, say so 
       researched_at: new Date().toISOString()
     }
   };
+
+  // Field-by-field audit: value or NOT SET, with where it came from.
+  return { project, checklist: brief.checklist || [] };
 }

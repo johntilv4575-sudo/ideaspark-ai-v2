@@ -131,6 +131,7 @@ const draftKey = (projectId, conceptIndex) => `prompt_draft_${projectId}_${conce
 
 export default function PromptCreator() {
   const [activeTab, setActiveTab] = useState('readme');
+  const [showLegacy, setShowLegacy] = useState(false);
   const [projectName, setProjectName] = useState('');
   const [mainFeature, setMainFeature] = useState('');
   const [customContext, setCustomContext] = useState('');
@@ -309,6 +310,17 @@ export default function PromptCreator() {
                     </p>
                 </div>
 
+                <div className="flex justify-end">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setShowLegacy((value) => !value)}
+                        className="text-slate-400 hover:text-white hover:bg-slate-800 text-xs">
+                        {showLegacy ? "Hide legacy generator" : "Show legacy generator"}
+                    </Button>
+                </div>
+
+                {showLegacy ? (
                 <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
                     <TabsList className="bg-slate-800/50 border border-slate-700 p-1">
                         <TabsTrigger value="readme" className="data-[state=active]:bg-slate-700">
@@ -677,6 +689,21 @@ export default function PromptCreator() {
                         </Card>
                     </TabsContent>
                 </Tabs>
+                ) : (
+                    <Card className="bg-amber-500/10 border-amber-500/40">
+                        <CardContent className="p-5">
+                            <p className="text-sm font-semibold text-amber-200 flex items-center gap-2">
+                                <FileText className="w-4 h-4" />
+                                Legacy generator
+                            </p>
+                            <p className="text-xs text-amber-100/80 mt-2 leading-relaxed">
+                                Architect and Builder prompts are authored outside Idea Spark now. Idea Spark's job is
+                                to produce the handoff brief — export it from section 7 of Concept Details. This
+                                generator is kept for reference only.
+                            </p>
+                        </CardContent>
+                    </Card>
+                )}
             </div>
         </div>);
 

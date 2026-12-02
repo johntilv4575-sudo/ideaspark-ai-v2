@@ -25,6 +25,7 @@ export default function MasterPrompt() {
   const [promptText, setPromptText] = useState("");
   const [isRunning, setIsRunning] = useState(false);
   const [steps, setSteps] = useState({});
+  const [result, setResult] = useState(null);
   const [showPricingDrawer, setShowPricingDrawer] = useState(false);
 
   const handleStep = (key, status) => {
@@ -46,13 +47,15 @@ export default function MasterPrompt() {
 
     setIsRunning(true);
     setSteps({});
+    setResult(null);
 
     try {
-      const payload = await runMasterPrompt(promptText, handleStep);
+      const { project: payload, checklist } = await runMasterPrompt(promptText, handleStep);
       const project = await ResearchProject.create(payload);
       await incrementUsage("project");
-      toast.success("Everything is pre-filled — review and adjust below");
-      navigate(createPageUrl(`ResearchResults?id=${project.id}`));
+      setResult({ projectId: project.id, checklist });
+      setIsRunning(false);
+      toast.success("Pre-filled — check the field checklist before you continue");
     } catch (error) {
       console.error("Master prompt failed:", error);
       toast.error("Could not pre-fill your project. Please try again.", {
@@ -136,6 +139,52 @@ export default function MasterPrompt() {
             </Button>
           </CardContent>
         </Card>
+
+        {result && (
+          <Card className="card-secondary">
+            <CardContent className="p-4 md:p-6 space-y-4">
+              <div>
+                <p className="text-sm font-semibold text-white">Field checklist</p>
+                <p className="text-xs text-slate-400 mt-1">
+                  Every field is either filled or explicitly NOT SET. Nothing was guessed to look complete.
+                </p>
+              </div>
+
+              {result.checklist.length === 0 ? (
+                <p className="text-xs text-amber-300/80">
+                  No checklist came back — treat every field as unverified and review the project before relying on it.
+                </p>
+              ) : (
+                <div className="space-y-1.5 max-h-72 overflow-auto pr-1">
+                  {result.checklist.map((row, index) => (
+                    <div key={index} className="rounded-lg border border-slate-700/70 bg-slate-900/40 px-3 py-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-slate-200 truncate">{row.field}</span>
+                        <span
+                          className={
+                            String(row.status).toLowerCase().includes("not")
+                              ? "text-[11px] font-semibold text-amber-400"
+                              : "text-[11px] font-semibold text-emerald-400"
+                          }
+                        >
+                          {row.status}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-0.5 truncate">source: {row.source}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <Button
+                onClick={() => navigate(createPageUrl(`ResearchResults?id=${result.projectId}`))}
+                className="gradient-button w-full h-11"
+              >
+                Open the project
+              </Button>
+            </CardContent>
+          </Card>
+        )}
 
         {isRunning && (
           <Card className="card-secondary">

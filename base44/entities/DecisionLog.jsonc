@@ -1,0 +1,60 @@
+{
+  "name": "DecisionLog",
+  "type": "object",
+  "properties": {
+    "project_id": {
+      "type": "string",
+      "description": "Research project the decision belongs to"
+    },
+    "concept_index": {
+      "type": "number",
+      "description": "Concept number within the project, when the decision is concept-level"
+    },
+    "section_key": {
+      "type": "string",
+      "description": "Which section the decision applies to, e.g. brief, pain_points, competitors"
+    },
+    "section_label": {
+      "type": "string"
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "closed",
+        "reopened"
+      ],
+      "enumColors": [
+        "gray",
+        "blue"
+      ],
+      "description": "What happened to the section"
+    },
+    "reason": {
+      "type": "string",
+      "description": "Written reason supplied by the user"
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "project_id",
+    "section_key",
+    "action"
+  ],
+  "rls": {
+    "create": {
+      "created_by": "{{user.email}}"
+    },
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

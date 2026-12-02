@@ -26,6 +26,15 @@
       "default": "draft",
       "description": "Current status of the research"
     },
+    "superseded": {
+      "type": "boolean",
+      "default": false,
+      "description": "True when a newer project has replaced this one. Kept, never deleted."
+    },
+    "superseded_note": {
+      "type": "string",
+      "description": "Why this project was superseded and which project replaced it"
+    },
     "pain_points": {
       "type": "array",
       "description": "Identified user pain points",

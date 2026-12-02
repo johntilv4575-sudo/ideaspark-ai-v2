@@ -1,0 +1,64 @@
+{
+  "name": "ClaimRegister",
+  "type": "object",
+  "properties": {
+    "project_id": {
+      "type": "string",
+      "description": "Research project the register belongs to"
+    },
+    "concept_index": {
+      "type": "number",
+      "description": "Concept number within the project"
+    },
+    "permitted": {
+      "type": "array",
+      "description": "Claims that may be made, each with its source",
+      "items": {
+        "type": "object",
+        "properties": {
+          "claim": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "banned": {
+      "type": "array",
+      "description": "Claims that must not be made, each with the reason",
+      "items": {
+        "type": "object",
+        "properties": {
+          "claim": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id"
+  ],
+  "rls": {
+    "create": {
+      "created_by": "{{user.email}}"
+    },
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}
